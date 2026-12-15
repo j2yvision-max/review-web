@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudyLoop - 하루 공부 복습 플래너</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Pretendard & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    body {
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+      background-color: #f8fafc; /* slate-50 */
+      color: #1e293b; /* slate-800 */
+    }
+
+    /* 블러(Blur) 암기 테스트 모드 스타일 */
+    .blur-target {
+      transition: filter 0.25s ease, background-color 0.25s ease;
+    }
+    .blur-active .blur-target:not(.revealed) {
+      filter: blur(6px);
+      user-select: none;
+      cursor: pointer;
+      background-color: #f1f5f9;
+      border-radius: 0.5rem;
+      position: relative;
+    }
+    .blur-active .blur-target:not(.revealed):hover {
+      filter: blur(4px);
+    }
+
+    /* 커스텀 스크롤바 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* 애니메이션 효과 */
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-card {
+      animation: slideUp 0.3s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 상단 네비게이션 헤더 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- 로고 및 앱 이름 -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <i class="fa-solid fa-brain text-lg"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-tight">StudyLoop</h1>
+          <p class="text-[11px] text-slate-500 hidden sm:block">메타인지 & 망각곡선 기반 하루 공부 복습장</p>
+        </div>
+      </div>
+
+      <!-- 우측 컨트롤 영역: 암기 테스트 모드 토글 & 백업/복원 -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- 암기 테스트 모드 토글 버튼 -->
+        <button
+          id="globalBlurToggle"
+          onclick="toggleGlobalBlur()"
+          class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+          title="핵심 요약과 Q&A 정답을 가리고 스스로 떠올려보세요!"
+        >
+          <i id="blurIcon" class="fa-solid fa-eye"></i>
+          <span id="blurText">암기 테스트 OFF</span>
+        </button>
+
+        <!-- 데이터 백업/불러오기 드롭다운 버튼 -->
+        <div class="relative">
+          <button
+            onclick="toggleDataMenu()"
+            class="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors"
+            title="데이터 백업 및 관리"
+          >
+            <i class="fa-solid fa-gear"></i>
+          </button>
+          <div
+            id="dataMenu"
+            class="hidden absolute right-0 mt-2 w-48 bg-white rounded-2xl shadow-lg border border-slate-100 py-1.5 z-40 text-sm"
+          >
+            <button onclick="exportData()" class="w-full text-left px-4 py-2.5 hover:bg-slate-50 flex items-center gap-2.5 text-slate-700">
+              <i class="fa-solid fa-download text-indigo-500 w-4"></i> JSON 백업 내보내기
+            </button>
+            <label class="w-full text-left px-4 py-2.5 hover:bg-slate-50 flex items-center gap-2.5 text-slate-700 cursor-pointer">
+              <i class="fa-solid fa-upload text-emerald-500 w-4"></i> JSON 파일 불러오기
+              <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="importData(event)" />
+            </label>
+            <hr class="my-1 border-slate-100" />
+            <button onclick="openResetModal()" class="w-full text-left px-4 py-2.5 hover:bg-rose-50 flex items-center gap-2.5 text-rose-600">
+              <i class="fa-solid fa-rotate-left w-4"></i> 샘플 데이터로 초기화
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 컨테이너 -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- 1. 학습 현황 요약 대시보드 (3개 KPI 카드) -->
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <!-- 오늘 복습할 항목 -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold text-indigo-600 uppercase tracking-wider">오늘의 복습 목표</p>
+          <div class="flex items-baseline gap-2 mt-1">
+            <span id="statDueCount" class="text-3xl font-bold text-slate-900">0</span>
+            <span class="text-sm text-slate-500">개 항목</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">망각곡선 주기 + 취약 개념</p>
+        </div>
+        <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-bell"></i>
+        </div>
+      </div>
+
+      <!-- 총 공부 기록 수 -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold text-emerald-600 uppercase tracking-wider">누적 공부 노트</p>
+          <div class="flex items-baseline gap-2 mt-1">
+            <span id="statTotalCount" class="text-3xl font-bold text-slate-900">0</span>
+            <span class="text-sm text-slate-500">개 정리됨</span>
+          </div>
+          <p id="statMasteredText" class="text-xs text-slate-400 mt-1">완벽 이해 0개</p>
+        </div>
+        <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-book-open"></i>
+        </div>
+      </div>
+
+      <!-- 연속 학습일 (Streak) -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold text-amber-600 uppercase tracking-wider">연속 학습 스트릭</p>
+          <div class="flex items-baseline gap-2 mt-1">
+            <span id="statStreakCount" class="text-3xl font-bold text-slate-900">0</span>
+            <span class="text-sm text-slate-500">일 연속</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">꾸준한 복습이 장기기억을 만듭니다</p>
+        </div>
+        <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-fire"></i>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 오늘의 복습 알림 섹션 (에빙하우스 망각곡선 기반) -->
+    <section id="reviewAlertSection" class="bg-gradient-to-r from-indigo-600 to-violet-600 rounded-2xl p-5 sm:p-6 text-white shadow-md">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-3">
+          <span class="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-lg">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+          </span>
+          <div>
+            <h2 class="text-lg font-bold flex items-center gap-2">
+              오늘의 복습 알림
+              <span id="dueBadge" class="text-xs bg-white text-indigo-700 font-bold px-2.5 py-0.5 rounded-full">0건</span>
+            </h2>
+            <p class="text-xs sm:text-sm text-indigo-100">학습 후 1일·3일·7일·14일 주기 도래 및 '다시 공부 필요/헷갈림' 항목입니다.</p>
+          </div>
+        </div>
+        <button
+          onclick="toggleReviewDrawer()"
+          id="toggleReviewBtn"
+          class="self-start sm:self-auto text-xs font-semibold bg-white/15 hover:bg-white/25 px-3.5 py-2 rounded-xl transition-colors"
+        >
+          목록 접기/펼치기
+        </button>
+      </div>
+
+      <!-- 복습 대상 카드 가로/그리드 리스트 -->
+      <div id="dueListContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <!-- JS로 동적 렌더링 -->
+      </div>
+    </section>
+
+    <!-- 3. 메인 작업 영역: 좌측(새 공부 기록 폼) & 우측(공부 기록 피드) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- 좌측: 하루 공부 빠른 기록 입력 폼 (5컬럼) -->
+      <aside class="lg:col-span-5 bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-sm lg:sticky lg:top-22">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-pen-to-square text-indigo-600"></i>
+            <span id="formTitle">오늘 배운 내용 정리하기</span>
+          </h2>
+          <button
+            type="button"
+            id="cancelEditBtn"
+            onclick="resetForm()"
+            class="hidden text-xs text-slate-500 hover:text-slate-800 underline"
+          >
+            수정 취소
+          </button>
+        </div>
+
+        <form id="studyForm" onsubmit="handleSaveStudy(event)" class="space-y-4">
+          <input type="hidden" id="editId" value="" />
+
+          <!-- 과목 및 날짜 선택 -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1.5">과목 선택</label>
+              <select
+                id="subjectInput"
+                required
+                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-indigo-500 focus:outline-none transition-colors"
+              >
+                <option value="국어">📖 국어</option>
+                <option value="수학" selected>📐 수학</option>
+                <option value="영어">🔤 영어</option>
+                <option value="사회/역사">🏛️ 사회/역사</option>
+                <option value="과학">🔬 과학</option>
+                <option value="기타">🗂️ 기타</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1.5">공부 날짜</label>
+              <input
+                type="date"
+                id="dateInput"
+                required
+                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:bg-white focus:border-indigo-500 focus:outline-none transition-colors"
+              />
+            </div>
+          </div>
+
+          <!-- 핵심 주제/제목 -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">핵심 주제 (단원명)</label>
+            <input
+              type="text"
+              id="titleInput"
+              required
+              placeholder="예: 이차함수의 최대·최소와 판별식 활용"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-indigo-500 focus:outline-none transition-colors"
+            />
+          </div>
+
+          <!-- 3줄 핵심 요약 -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-semibold text-slate-600">오늘 배운 것 3줄 핵심 요약</label>
+              <span class="text-[11px] text-indigo-600 font-medium">암기 테스트 시 가려짐</span>
+            </div>
+            <textarea
+              id="summaryInput"
+              rows="4"
+              required
+              placeholder="1. 핵심 개념 정의&#10;2. 중요 공식이나 원리&#10;3. 문제 풀 때 주의할 함정 포인트"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-indigo-500 focus:outline-none transition-colors leading-relaxed"
+            ></textarea>
+          </div>
+
+          <!-- 셀프 Q&A (플래시카드) -->
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/70 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <i class="fa-solid fa-circle-question text-indigo-500"></i> 셀프 백지 테스트 Q&A (선택)
+              </span>
+              <span class="text-[11px] text-slate-400">나만의 예상 질문</span>
+            </div>
+            <input
+              type="text"
+              id="questionInput"
+              placeholder="Q. 내가 선생님이라면 어떤 질문을 낼까?"
+              class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+            />
+            <textarea
+              id="answerInput"
+              rows="2"
+              placeholder="A. 핵심 키워드를 포함한 모범 답안"
+              class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+            ></textarea>
+          </div>
+
+          <!-- 이해도 신호등 선택 -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-2">현재 이해도 신호등</label>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="cursor-pointer">
+                <input type="radio" name="understanding" value="good" class="peer hidden" />
+                <div class="text-center py-2.5 px-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 peer-checked:bg-emerald-50 peer-checked:border-emerald-500 peer-checked:text-emerald-700 transition-all">
+                  🟢 완벽 이해
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="understanding" value="medium" class="peer hidden" checked />
+                <div class="text-center py-2.5 px-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 peer-checked:bg-amber-50 peer-checked:border-amber-500 peer-checked:text-amber-700 transition-all">
+                  🟡 헷갈림
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="understanding" value="hard" class="peer hidden" />
+                <div class="text-center py-2.5 px-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 peer-checked:bg-rose-50 peer-checked:border-rose-500 peer-checked:text-rose-700 transition-all">
+                  🔴 다시 공부
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- 저장 버튼 -->
+          <button
+            type="submit"
+            class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2"
+          >
+            <i class="fa-solid fa-check"></i>
+            <span id="submitBtnText">공부 기록 저장하기</span>
+          </button>
+        </form>
+      </aside>
+
+      <!-- 우측: 필터링, 검색 및 학습 카드 목록 (7컬럼) -->
+      <section class="lg:col-span-7 space-y-4">
+
+        <!-- 검색바 & 상태 필터 -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <!-- 키워드 검색 -->
+            <div class="relative flex-1">
+              <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+              <input
+                type="text"
+                id="searchInput"
+                oninput="renderCards()"
+                placeholder="주제, 요약 내용, 질문 키워드 검색..."
+                class="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+
+            <!-- 이해도 필터 -->
+            <select
+              id="statusFilter"
+              onchange="renderCards()"
+              class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 focus:bg-white focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="all">전체 이해도</option>
+              <option value="hard">🔴 다시 공부 필요</option>
+              <option value="medium">🟡 헷갈림</option>
+              <option value="good">🟢 완벽 이해</option>
+            </select>
+          </div>
+
+          <!-- 과목별 필터 탭 -->
+          <div id="subjectTabs" class="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <!-- JS로 버튼 생성 -->
+          </div>
+        </div>
+
+        <!-- 안내 배너 (암기 모드 활성화 시 표시) -->
+        <div id="blurGuideBanner" class="hidden bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-2xl text-xs sm:text-sm flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-eye-slash text-amber-600"></i>
+            <span><strong>암기 테스트 모드 작동 중:</strong> 흐리게 가려진 요약이나 정답 박스를 클릭하면 내용을 확인할 수 있습니다.</span>
+          </div>
+          <button onclick="resetAllRevealed()" class="text-xs font-bold underline shrink-0 hover:text-amber-950">다시 모두 가리기</button>
+        </div>
+
+        <!-- 공부 카드 리스트 컨테이너 -->
+        <div id="cardsContainer" class="space-y-4">
+          <!-- JS로 카드 렌더링 -->
+        </div>
+
+      </section>
+    </div>
+  </main>
+
+  <!-- 토스트 알림 컨테이너 -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 커스텀 확인 모달 (초기화 / 삭제 확인용 - alert/confirm 대체) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-100 animate-card">
+      <div class="w-11 h-11 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-lg mb-4">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+      </div>
+      <h3 id="modalTitle" class="text-lg font-bold text-slate-900">기록을 삭제할까요?</h3>
+      <p id="modalDesc" class="text-sm text-slate-500 mt-1.5 leading-relaxed">삭제된 공부 노트는 다시 복구할 수 없습니다.</p>
+      <div class="flex items-center justify-end gap-2.5 mt-6">
+        <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition-colors">
+          취소
+        </button>
+        <button id="modalConfirmBtn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white transition-colors">
+          확인
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. 상태 관리 및 상수 정의
+    // ==========================================
+    const STORAGE_KEY = 'studyloop_records_v1';
+    const SUBJECTS = ['전체', '국어', '수학', '영어', '사회/역사', '과학', '기타'];
+    // 에빙하우스 망각곡선 복습 주기 (일 단위)
+    const REVIEW_INTERVALS = [1, 3, 7, 14, 30];
+
+    let studyRecords = [];
+    let selectedSubject = '전체';
+    let isGlobalBlur = false;
+    let isReviewCollapsed = false;
+
+    // 과목별 뱃지 색상 매핑
+    const SUBJECT_STYLES = {
+      '국어': 'bg-rose-50 text-rose-700 border-rose-200',
+      '수학': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+      '영어': 'bg-sky-50 text-sky-700 border-sky-200',
+      '사회/역사': 'bg-amber-50 text-amber-700 border-amber-200',
+      '과학': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      '기타': 'bg-slate-100 text-slate-700 border-slate-200'
+    };
+
+    // 이해도 상태 메타 정보
+    const UNDERSTANDING_META = {
+      good: { label: '🟢 완벽 이해', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+      medium: { label: '🟡 헷갈림', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' },
+      hard: { label: '🔴 다시 공부', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' }
+    };
+
+    // ==========================================
+    // 2. 날짜 유틸리티 함수
+    // ==========================================
+    function getTodayStr() {
+      const now = new Date();
+      const offset = now.getTimezoneOffset() * 60000;
+      return new Date(now.getTime() - offset).toISOString().split('T')[0];
+    }
+
+    function getOffsetDateStr(daysOffset) {
+      const date = new Date();
+      date.setDate(date.getDate() + daysOffset);
+      const offset = date.getTimezoneOffset() * 60000;
+      return new Date(date.getTime() - offset).toISOString().split('T')[0];
+    }
+
+    function getDaysDiff(dateStr1, dateStr2) {
+      const d1 = new Date(dateStr1 + 'T00:00:00');
+      const d2 = new Date(dateStr2 + 'T00:00:00');
+      return Math.floor((d2 - d1) / (1000 * 60 * 60 * 24));
+    }
+
+    // ==========================================
+    // 3. 초기 데이터 및 LocalStorage 연동
+    // ==========================================
+    function getSampleData() {
+      return [
+        {
+          id: 'sample-1',
+          subject: '수학',
+          date: getOffsetDateStr(-1), // 어제 공부 -> 오늘 1일차 복습 대상!
+          title: '이차함수의 최대·최소와 제한된 범위',
+          summary: '1. 이차함수 y = a(x-p)² + q의 꼭짓점 x좌표(p)가 주어진 범위 안에 있는지 먼저 확인한다.\n2. 범위 안에 꼭짓점이 있으면 꼭짓점의 y값이 최대 또는 최소가 된다.\n3. 범위 밖에 있으면 양 끝 경계값만 대입하여 비교한다.',
+          question: '꼭짓점의 x좌표가 주어진 x범위 바깥에 있을 때 최댓값과 최솟값은 어디서 구하나요?',
+          answer: '주어진 범위의 양 끝값(경계값)을 각각 함수에 대입하여 가장 큰 값이 최댓값, 가장 작은 값이 최솟값이 됩니다.',
+          understanding: 'medium',
+          reviewCount: 0,
+          lastReviewedDate: null
+        },
+        {
+          id: 'sample-2',
+          subject: '영어',
+          date: getOffsetDateStr(-3), // 3일 전 공부 -> 오늘 3일차 복습 대상!
+          title: '관계대명사 that을 쓸 수 없는 경우 2가지',
+          summary: '1. 콤마(,) 뒤에 이어지는 계속적 용법에서는 that을 사용할 수 없다. (which나 who 사용)\n2. 전치사 바로 뒤에는 관계대명사 that을 쓸 수 없다. (in that X -> in which O)\n3. 단, 전치사가 문장 맨 뒤에 떨어져 있을 때는 that 사용 가능!',
+          question: '전치사 + 관계대명사 구조에서 that을 쓸 수 있을까?',
+          answer: '불가능하다. 전치사 바로 뒤에는 which 또는 whom만 올 수 있다.',
+          understanding: 'hard',
+          reviewCount: 1,
+          lastReviewedDate: getOffsetDateStr(-2)
+        },
+        {
+          id: 'sample-3',
+          subject: '과학',
+          date: getTodayStr(),
+          title: '산화·환원 반응과 전자의 이동',
+          summary: '1. 산화: 산소를 얻거나 전자를 잃는 반응 (산화수 증가)\n2. 환원: 산소를 잃거나 전자를 얻는 반응 (산화수 감소)\n3. 산화와 환원은 항상 동시에 일어나며 잃은 전자 수와 얻은 전자 수는 같다.',
+          question: '구리(Cu)가 산소와 결합해 산화구리(CuO)가 될 때 구리는 산화되었을까 환원되었을까?',
+          answer: '구리가 산소를 얻고 전자를 잃었으므로 산화되었다.',
+          understanding: 'good',
+          reviewCount: 0,
+          lastReviewedDate: null
+        }
+      ];
+    }
+
+    function loadRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          studyRecords = JSON.parse(raw);
+        } else {
+          studyRecords = getSampleData();
+          saveRecords();
+        }
+      } catch (e) {
+        console.error('데이터 불러오기 오류:', e);
+        studyRecords = getSampleData();
+      }
+    }
+
+    function saveRecords() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(studyRecords));
+      } catch (e) {
+        showToast('저장 공간이 부족하여 저장에 실패했습니다.', 'error');
+      }
+    }
+
+    // ==========================================
+    // 4. 망각곡선 기반 오늘의 복습 판별 로직
+    // ==========================================
+    function getDueReason(record) {
+      const today = getTodayStr();
+      // 오늘 이미 복습 완료한 항목은 제외 (단, '다시 공부(hard)'로 방금 바꾼 경우는 제외)
+      if (record.lastReviewedDate === today && record.understanding === 'good') {
+        return null;
+      }
+
+      const daysSinceStudy = getDaysDiff(record.date, today);
+      const nextInterval = REVIEW_INTERVALS[Math.min(record.reviewCount, REVIEW_INTERVALS.length - 1)];
+
+      // 1) 이해도가 '다시 공부(hard)'인 경우 즉시 복습 대상
+      if (record.understanding === 'hard' && record.lastReviewedDate !== today) {
+        return { label: '🔴 취약 개념 집중 복습', priority: 1 };
+      }
+
+      // 2) 에빙하우스 망각곡선 주기 도래 (학습일 기준 1, 3, 7, 14, 30일 경과)
+      if (daysSinceStudy >= nextInterval && record.lastReviewedDate !== today) {
+        return { label: `⏰ ${nextInterval}일차 망각곡선 복습`, priority: 2 };
+      }
+
+      // 3) 이해도가 '헷갈림(medium)'이면서 최소 1일 이상 지난 경우
+      if (record.understanding === 'medium' && daysSinceStudy >= 1 && record.lastReviewedDate !== today) {
+        return { label: '🟡 헷갈림 개념 재확인', priority: 3 };
+      }
+
+      return null;
+    }
+
+    // 연속 학습일(Streak) 계산
+    function calculateStreak() {
+      if (studyRecords.length === 0) return 0;
+      const activeDates = new Set();
+      studyRecords.forEach(r => {
+        if (r.date) activeDates.add(r.date);
+        if (r.lastReviewedDate) activeDates.add(r.lastReviewedDate);
+      });
+
+      let streak = 0;
+      let checkOffset = 0;
+      // 오늘 기록이 없으면 어제부터 카운트
+      if (!activeDates.has(getTodayStr())) {
+        checkOffset = -1;
+      }
+
+      while (activeDates.has(getOffsetDateStr(checkOffset))) {
+        streak++;
+        checkOffset--;
+      }
+      return streak;
+    }
+
+    // ==========================================
+    // 5. 렌더링 함수들
+    // ==========================================
+    function renderAll() {
+      renderDashboardStats();
+      renderReviewSection();
+      renderSubjectTabs();
+      renderCards();
+    }
+
+    function renderDashboardStats() {
+      const dueItems = studyRecords.filter(r => getDueReason(r) !== null);
+      const masteredCount = studyRecords.filter(r => r.understanding === 'good').length;
+      const streak = calculateStreak();
+
+      document.getElementById('statDueCount').textContent = dueItems.length;
+      document.getElementById('statTotalCount').textContent = studyRecords.length;
+      document.getElementById('statMasteredText').textContent = `완벽 이해 ${masteredCount}개`;
+      document.getElementById('statStreakCount').textContent = streak;
+    }
+
+    function renderReviewSection() {
+      const dueContainer = document.getElementById('dueListContainer');
+      const dueBadge = document.getElementById('dueBadge');
+
+      const dueItems = studyRecords
+        .map(record => ({ record, due: getDueReason(record) }))
+        .filter(item => item.due !== null)
+        .sort((a, b) => a.due.priority - b.due.priority);
+
+      dueBadge.textContent = `${dueItems.length}건`;
+
+      if (isReviewCollapsed) {
+        dueContainer.classList.add('hidden');
+        return;
+      } else {
+        dueContainer.classList.remove('hidden');
+      }
+
+      if (dueItems.length === 0) {
+        dueContainer.innerHTML = `
+          <div class="col-span-full bg-white/10 rounded-xl p-4 text-center text-sm text-indigo-50 flex items-center justify-center gap-2">
+            <i class="fa-solid fa-circle-check text-emerald-300 text-base"></i>
+            <span>오늘 예정된 모든 복습을 완료했습니다! 새로운 내용을 기록해보세요.</span>
+          </div>
+        `;
+        return;
+      }
+
+      dueContainer.innerHTML = dueItems.map(({ record, due }) => `
+        <div class="bg-white text-slate-800 rounded-xl p-4 shadow-sm flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700">
+                ${escapeHtml(record.subject)}
+              </span>
+              <span class="text-[11px] font-semibold text-rose-600">
+                ${due.label}
+              </span>
+            </div>
+            <h3 class="font-bold text-sm text-slate-900 line-clamp-1">${escapeHtml(record.title)}</h3>
+            <p class="text-xs text-slate-500 mt-1 line-clamp-2 blur-target" onclick="revealElement(this)">
+              ${escapeHtml(record.summary)}
+            </p>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+            <span class="text-[11px] text-slate-400">누적 복습 ${record.reviewCount}회</span>
+            <button
+              onclick="completeReview('${record.id}')"
+              class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors flex items-center gap-1"
+            >
+              <i class="fa-solid fa-check"></i> 복습 완료
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderSubjectTabs() {
+      const container = document.getElementById('subjectTabs');
+      container.innerHTML = SUBJECTS.map(subj => {
+        const count = subj === '전체'
+          ? studyRecords.length
+          : studyRecords.filter(r => r.subject === subj).length;
+        const isActive = selectedSubject === subj;
+        return `
+          <button
+            onclick="selectSubject('${subj}')"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+              isActive
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+            }"
+          >
+            <span>${subj}</span>
+            <span class="text-[10px] px-1.5 py-0.2 rounded-full ${
+              isActive ? 'bg-white/20 text-white' : 'bg-white text-slate-500'
+            }">${count}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderCards() {
+      const container = document.getElementById('cardsContainer');
+      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+      const statusFilter = document.getElementById('statusFilter').value;
+
+      const filtered = studyRecords
+        .filter(r => {
+          const matchSubject = selectedSubject === '전체' || r.subject === selectedSubject;
+          const matchStatus = statusFilter === 'all' || r.understanding === statusFilter;
+          const matchKeyword = !keyword ||
+            r.title.toLowerCase().includes(keyword) ||
+            r.summary.toLowerCase().includes(keyword) ||
+            (r.question && r.question.toLowerCase().includes(keyword)) ||
+            (r.answer && r.answer.toLowerCase().includes(keyword));
+          return matchSubject && matchStatus && matchKeyword;
+        })
+        .sort((a, b) => b.date.localeCompare(a.date));
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-10 border border-slate-200/80 text-center">
+            <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-2xl mx-auto mb-3">
+              <i class="fa-solid fa-folder-open"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-700">표시할 공부 기록이 없습니다</h3>
+            <p class="text-xs text-slate-400 mt-1">왼쪽 입력창에서 오늘 배운 내용을 정리하거나 검색 조건을 변경해보세요.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(record => {
+        const subjStyle = SUBJECT_STYLES[record.subject] || SUBJECT_STYLES['기타'];
+        const hasQA = record.question && record.question.trim().length > 0;
+        const formattedSummary = escapeHtml(record.summary).replace(/\n/g, '<br/>');
+
+        return `
+          <article class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:border-indigo-200 transition-all animate-card">
+            <!-- 카드 상단 메타 정보 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-1 rounded-lg text-xs font-bold border ${subjStyle}">
+                  ${escapeHtml(record.subject)}
+                </span>
+                <span class="text-xs text-slate-400 font-medium">
+                  <i class="fa-regular fa-calendar mr-1"></i>${record.date}
+                </span>
+                <span class="text-[11px] text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md font-medium">
+                  복습 ${record.reviewCount}회
+                </span>
+              </div>
+
+              <!-- 수정 / 삭제 액션 -->
+              <div class="flex items-center gap-1">
+                <button
+                  onclick="editRecord('${record.id}')"
+                  class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                  title="수정"
+                >
+                  <i class="fa-solid fa-pen text-xs"></i>
+                </button>
+                <button
+                  onclick="confirmDeleteRecord('${record.id}')"
+                  class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                  title="삭제"
+                >
+                  <i class="fa-solid fa-trash text-xs"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- 주제 제목 -->
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 mb-3">
+              ${escapeHtml(record.title)}
+            </h3>
+
+            <!-- 3줄 핵심 요약 영역 (암기 테스트 블러 대상) -->
+            <div class="bg-slate-50/90 rounded-xl p-3.5 border border-slate-100 mb-3">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">핵심 요약</span>
+                <span class="text-[11px] text-slate-400 blur-hint ${isGlobalBlur ? '' : 'hidden'}">클릭하여 확인</span>
+              </div>
+              <div
+                onclick="revealElement(this)"
+                class="text-sm text-slate-700 leading-relaxed blur-target p-1"
+              >
+                ${formattedSummary}
+              </div>
+            </div>
+
+            <!-- 셀프 Q&A 플래시카드 영역 -->
+            ${hasQA ? `
+              <div class="bg-indigo-50/50 rounded-xl p-3.5 border border-indigo-100/80 mb-4 space-y-2">
+                <div class="flex items-start gap-2">
+                  <span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold mt-0.5">Q</span>
+                  <p class="text-sm font-semibold text-slate-800">${escapeHtml(record.question)}</p>
+                </div>
+                <div class="flex items-start gap-2 pt-1 border-t border-indigo-100/60">
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold mt-0.5">A</span>
+                  <div
+                    onclick="revealElement(this)"
+                    class="flex-1 text-sm text-slate-700 blur-target p-1"
+                  >
+                    ${escapeHtml(record.answer || '등록된 모범 답안이 없습니다.')}
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- 하단: 이해도 신호등 즉시 변경 버튼 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+              <span class="text-xs font-medium text-slate-400">이해도 체크:</span>
+              <div class="flex items-center gap-1.5">
+                ${['good', 'medium', 'hard'].map(level => {
+                  const isSelected = record.understanding === level;
+                  const meta = UNDERSTANDING_META[level];
+                  return `
+                    <button
+                      onclick="updateUnderstanding('${record.id}', '${level}')"
+                      class="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
+                        isSelected
+                          ? meta.badgeClass + ' ring-1 ring-offset-1 ring-slate-300'
+                          : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                      }"
+                    >
+                      ${meta.label}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    // ==========================================
+    // 6. 사용자 인터랙션 핸들러 (CRUD & 복습 & 블러)
+    // ==========================================
+    function handleSaveStudy(event) {
+      event.preventDefault();
+
+      const editId = document.getElementById('editId').value;
+      const subject = document.getElementById('subjectInput').value;
+      const date = document.getElementById('dateInput').value;
+      const title = document.getElementById('titleInput').value.trim();
+      const summary = document.getElementById('summaryInput').value.trim();
+      const question = document.getElementById('questionInput').value.trim();
+      const answer = document.getElementById('answerInput').value.trim();
+      const understanding = document.querySelector('input[name="understanding"]:checked').value;
+
+      if (!title || !summary) {
+        showToast('핵심 주제와 3줄 요약을 입력해주세요.', 'error');
+        return;
+      }
+
+      if (editId) {
+        // 기존 항목 수정
+        const idx = studyRecords.findIndex(r => r.id === editId);
+        if (idx !== -1) {
+          studyRecords[idx] = {
+            ...studyRecords[idx],
+            subject,
+            date,
+            title,
+            summary,
+            question,
+            answer,
+            understanding
+          };
+          showToast('공부 노트가 수정되었습니다.');
+        }
+      } else {
+        // 새 항목 추가
+        const newRecord = {
+          id: 'study-' + Date.now(),
+          subject,
+          date,
+          title,
+          summary,
+          question,
+          answer,
+          understanding,
+          reviewCount: 0,
+          lastReviewedDate: null
+        };
+        studyRecords.unshift(newRecord);
+        showToast('오늘의 공부 내용이 저장되었습니다! 🎉');
+      }
+
+      saveRecords();
+      resetForm();
+      renderAll();
+    }
+
+    function editRecord(id) {
+      const record = studyRecords.find(r => r.id === id);
+      if (!record) return;
+
+      document.getElementById('editId').value = record.id;
+      document.getElementById('subjectInput').value = record.subject;
+      document.getElementById('dateInput').value = record.date;
+      document.getElementById('titleInput').value = record.title;
+      document.getElementById('summaryInput').value = record.summary;
+      document.getElementById('questionInput').value = record.question || '';
+      document.getElementById('answerInput').value = record.answer || '';
+
+      const radio = document.querySelector(`input[name="understanding"][value="${record.understanding}"]`);
+      if (radio) radio.checked = true;
+
+      document.getElementById('formTitle').textContent = '공부 기록 수정하기';
+      document.getElementById('submitBtnText').textContent = '수정 내용 저장하기';
+      document.getElementById('cancelEditBtn').classList.remove('hidden');
+
+      // 모바일 화면에서는 입력 폼으로 스크롤 이동
+      document.getElementById('studyForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function resetForm() {
+      document.getElementById('studyForm').reset();
+      document.getElementById('editId').value = '';
+      document.getElementById('dateInput').value = getTodayStr();
+      document.getElementById('formTitle').textContent = '오늘 배운 내용 정리하기';
+      document.getElementById('submitBtnText').textContent = '공부 기록 저장하기';
+      document.getElementById('cancelEditBtn').classList.add('hidden');
+    }
+
+    function updateUnderstanding(id, newLevel) {
+      const record = studyRecords.find(r => r.id === id);
+      if (!record) return;
+
+      record.understanding = newLevel;
+      saveRecords();
+      renderAll();
+      showToast(`이해도가 '${UNDERSTANDING_META[newLevel].label}'(으)로 변경되었습니다.`);
+    }
+
+    function completeReview(id) {
+      const record = studyRecords.find(r => r.id === id);
+      if (!record) return;
+
+      record.reviewCount += 1;
+      record.lastReviewedDate = getTodayStr();
+      // '다시 공부' 상태였다면 복습 완료 시 '헷갈림'으로 한 단계 상향
+      if (record.understanding === 'hard') {
+        record.understanding = 'medium';
+      }
+
+      saveRecords();
+      renderAll();
+      showToast('복습 완료! 다음 망각곡선 주기에 다시 알려드릴게요. 👏');
+    }
+
+    // 블러(Blur) 암기 테스트 모드 토글
+    function toggleGlobalBlur() {
+      isGlobalBlur = !isGlobalBlur;
+      const body = document.body;
+      const btn = document.getElementById('globalBlurToggle');
+      const icon = document.getElementById('blurIcon');
+      const text = document.getElementById('blurText');
+      const banner = document.getElementById('blurGuideBanner');
+
+      if (isGlobalBlur) {
+        body.classList.add('blur-active');
+        btn.classList.remove('bg-slate-50', 'text-slate-700', 'border-slate-200');
+        btn.classList.add('bg-amber-500', 'text-white', 'border-amber-500', 'shadow-sm');
+        icon.className = 'fa-solid fa-eye-slash';
+        text.textContent = '암기 테스트 ON';
+        banner.classList.remove('hidden');
+        resetAllRevealed();
+        showToast('암기 테스트 모드가 켜졌습니다. 가려진 부분을 떠올려보세요!');
+      } else {
+        body.classList.remove('blur-active');
+        btn.classList.add('bg-slate-50', 'text-slate-700', 'border-slate-200');
+        btn.classList.remove('bg-amber-500', 'text-white', 'border-amber-500', 'shadow-sm');
+        icon.className = 'fa-solid fa-eye';
+        text.textContent = '암기 테스트 OFF';
+        banner.classList.add('hidden');
+      }
+      renderCards();
+    }
+
+    function revealElement(el) {
+      if (!isGlobalBlur) return;
+      el.classList.toggle('revealed');
+    }
+
+    function resetAllRevealed() {
+      document.querySelectorAll('.blur-target.revealed').forEach(el => {
+        el.classList.remove('revealed');
+      });
+    }
+
+    function selectSubject(subj) {
+      selectedSubject = subj;
+      renderSubjectTabs();
+      renderCards();
+    }
+
+    function toggleReviewDrawer() {
+      isReviewCollapsed = !isReviewCollapsed;
+      renderReviewSection();
+    }
+
+    // ==========================================
+    // 7. 백업 / 복원 / 초기화 및 모달 유틸리티
+    // ==========================================
+    function toggleDataMenu() {
+      document.getElementById('dataMenu').classList.toggle('hidden');
+    }
+
+    // 바깥 영역 클릭 시 드롭다운 닫기
+    window.addEventListener('click', (e) => {
+      if (!e.target.closest('#dataMenu') && !e.target.closest('button[onclick="toggleDataMenu()"]')) {
+        document.getElementById('dataMenu').classList.add('hidden');
+      }
+    });
+
+    function exportData() {
+      const dataStr = JSON.stringify(studyRecords, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `StudyLoop_백업_${getTodayStr()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toggleDataMenu();
+      showToast('JSON 백업 파일이 다운로드되었습니다.');
+    }
+
+    function importData(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (Array.isArray(parsed)) {
+            studyRecords = parsed;
+            saveRecords();
+            renderAll();
+            showToast(`총 ${parsed.length}개의 공부 기록을 불러왔습니다.`);
+          } else {
+            showToast('올바른 형식의 백업 파일이 아닙니다.', 'error');
+          }
+        } catch (err) {
+          showToast('파일을 읽는 중 오류가 발생했습니다.', 'error');
+        }
+        event.target.value = '';
+        toggleDataMenu();
+      };
+      reader.readAsText(file);
+    }
+
+    // 커스텀 확인 모달 제어
+    let pendingModalAction = null;
+
+    function confirmDeleteRecord(id) {
+      document.getElementById('modalTitle').textContent = '공부 기록을 삭제할까요?';
+      document.getElementById('modalDesc').textContent = '삭제된 노트는 복구할 수 없습니다.';
+      pendingModalAction = () => {
+        studyRecords = studyRecords.filter(r => r.id !== id);
+        saveRecords();
+        renderAll();
+        showToast('기록이 삭제되었습니다.');
+      };
+      document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function openResetModal() {
+      toggleDataMenu();
+      document.getElementById('modalTitle').textContent = '샘플 데이터로 초기화할까요?';
+      document.getElementById('modalDesc').textContent = '현재 저장된 모든 기록이 지워지고 기본 예시 데이터로 되돌아갑니다.';
+      pendingModalAction = () => {
+        studyRecords = getSampleData();
+        saveRecords();
+        renderAll();
+        showToast('초기 샘플 데이터로 복원되었습니다.');
+      };
+      document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirmModal').classList.add('hidden');
+      pendingModalAction = null;
+    }
+
+    document.getElementById('modalConfirmBtn').addEventListener('click', () => {
+      if (pendingModalAction) pendingModalAction();
+      closeConfirmModal();
+    });
+
+    // 토스트 알림 표시
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const bgClass = type === 'error' ? 'bg-rose-600' : 'bg-slate-900';
+      const iconClass = type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check text-emerald-400';
+
+      toast.className = `${bgClass} text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 animate-card`;
+      toast.innerHTML = `<i class="fa-solid ${iconClass}"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        toast.style.transition = 'all 0.25s ease';
+        setTimeout(() => toast.remove(), 250);
+      }, 2800);
+    }
+
+    // XSS 방지용 HTML 이스케이프
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // ==========================================
+    // 8. 앱 초기화
+    // ==========================================
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('dateInput').value = getTodayStr();
+      loadRecords();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
